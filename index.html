@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>ADVANCED DANCE DETECTION SYSTEM v2.4.1</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --green: #00ff41;
+    --red: #ff2d2d;
+    --yellow: #ffe600;
+    --bg: #0b0c0e;
+    --panel: #111318;
+    --border: #1e2128;
+    --mono: 'Share Tech Mono', monospace;
+    --display: 'Bebas Neue', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--green);
+    font-family: var(--mono);
+    min-height: 100vh;
+    min-height: -webkit-fill-available;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px;
+    background-image: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px);
+    overscroll-behavior: none;
+  }
+
+  /* HEADER */
+  #header {
+    width: 100%; max-width: 640px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    padding: 8px 12px;
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 4px;
+    flex-shrink: 0;
+  }
+  .logo { font-family: var(--display); font-size: clamp(1rem, 4vw, 1.35rem); letter-spacing: 0.1em; color: var(--green); line-height: 1; }
+  .logo span { color: var(--yellow); }
+  #clock { font-size: clamp(0.55rem, 2vw, 0.7rem); color: rgba(0,255,65,0.5); text-align: right; line-height: 1.7; }
+
+  /* TICKER */
+  #ticker {
+    width: 100%; max-width: 640px;
+    background: var(--green); color: #000;
+    font-size: clamp(0.55rem, 2vw, 0.65rem); font-weight: 700; letter-spacing: 0.06em;
+    padding: 3px 0; overflow: hidden; margin-bottom: 4px; flex-shrink: 0;
+  }
+  #tickerInner { white-space: nowrap; display: inline-block; animation: tick 28s linear infinite; }
+  @keyframes tick { from { transform: translateX(100vw); } to { transform: translateX(-100%); } }
+
+  /* MAIN — stacks vertically on mobile */
+  #main {
+    width: 100%; max-width: 640px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  @media (min-width: 500px) {
+    #main { display: grid; grid-template-columns: 1fr 150px; }
+  }
+
+  /* VIDEO PANEL */
+  #videoPanel {
+    background: #000; border: 1px solid var(--border);
+    position: relative; overflow: hidden;
+    /* on mobile: fixed height so it doesn't go off screen */
+    height: min(56vw, 360px);
+    width: 100%;
+  }
+  @media (min-width: 500px) {
+    #videoPanel { height: auto; aspect-ratio: 4/3; }
+  }
+
+  #webcam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: 0.6; }
+  #poseCanvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+  #catVideo { display: none; }
+  #catCanvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.25s; }
+
+  /* corner brackets */
+  #videoPanel::before { content:''; position:absolute; top:6px; left:6px; width:16px; height:16px; border-top:2px solid var(--green); border-left:2px solid var(--green); z-index:5; }
+  #videoPanel::after  { content:''; position:absolute; bottom:6px; right:6px; width:16px; height:16px; border-bottom:2px solid var(--green); border-right:2px solid var(--green); z-index:5; }
+  .c-tr { position:absolute; top:6px; right:6px; width:16px; height:16px; border-top:2px solid var(--green); border-right:2px solid var(--green); z-index:5; }
+  .c-bl { position:absolute; bottom:6px; left:6px; width:16px; height:16px; border-bottom:2px solid var(--green); border-left:2px solid var(--green); z-index:5; }
+  #camLabel { position:absolute; top:8px; left:24px; font-size:0.55rem; color:var(--green); opacity:0.7; letter-spacing:0.1em; z-index:5; }
+  #recDot { position:absolute; top:10px; right:24px; width:7px; height:7px; background:var(--red); border-radius:50%; z-index:5; animation:blink 1s step-end infinite; display:none; }
+  @keyframes blink { 50% { opacity:0; } }
+
+  /* start overlay */
+  #startOverlay { position:absolute; inset:0; background:rgba(11,12,14,0.93); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; z-index:20; padding: 16px; }
+  .ov-big { font-family:var(--display); font-size:clamp(1.6rem, 6vw, 2.4rem); color:var(--yellow); letter-spacing:0.1em; text-align:center; line-height:1.1; }
+  .ov-sub { font-size:clamp(0.58rem, 2vw, 0.62rem); color:rgba(0,255,65,0.5); text-align:center; max-width:240px; line-height:1.8; }
+  #startBtn {
+    background:var(--green); color:#000; border:none;
+    font-family:var(--mono); font-size:clamp(0.78rem, 3vw, 0.9rem); font-weight:700;
+    letter-spacing:0.14em; padding:14px 32px; cursor:pointer; text-transform:uppercase;
+    transition:background 0.1s, transform 0.1s;
+    /* big touch target */
+    min-height: 48px; min-width: 160px;
+    -webkit-appearance: none;
+  }
+  #startBtn:hover, #startBtn:active { background:var(--yellow); transform:scale(1.04); }
+  #loadMsg { font-size:0.6rem; color:rgba(0,255,65,0.4); display:none; text-align: center; }
+
+  /* SIDE PANEL — horizontal on mobile, vertical on desktop */
+  #sidePanel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  @media (min-width: 500px) {
+    #sidePanel { display: flex; flex-direction: column; }
+  }
+
+  .widget { background:var(--panel); border:1px solid var(--border); padding:8px; }
+  .widget-title { font-size:0.52rem; letter-spacing:0.12em; color:rgba(0,255,65,0.4); text-transform:uppercase; margin-bottom:6px; border-bottom:1px solid var(--border); padding-bottom:4px; }
+  #scoreNum { font-family:var(--display); font-size:clamp(2rem, 8vw, 3.4rem); color:var(--green); line-height:1; transition:color 0.3s; }
+  #scoreUnit { font-size:0.52rem; color:rgba(0,255,65,0.4); margin-top:2px; }
+  #barWrap { display:flex; gap:2px; height:44px; align-items:flex-end; margin-top:6px; }
+  .seg { flex:1; background:var(--border); border-radius:1px; height:6px; transition:background 0.1s, height 0.1s; }
+  .readout { display:flex; justify-content:space-between; font-size:0.55rem; padding:2px 0; border-bottom:1px solid var(--border); line-height:1.6; }
+  .readout:last-child { border-bottom:none; }
+  .rk { color:rgba(0,255,65,0.4); }
+  .rv { color:var(--green); }
+  .rv.alert { color:var(--yellow); animation:blink 0.6s step-end infinite; }
+  .rv.hot   { color:var(--red); animation:blink 0.4s step-end infinite; }
+
+  /* BOTTOM BAR */
+  #bottomBar {
+    width:100%; max-width:640px; background:var(--panel); border:1px solid var(--border);
+    padding:8px 12px; margin-top:4px; display:flex; align-items:center;
+    justify-content:space-between; gap:8px; flex-shrink: 0;
+  }
+  #verdict { font-family:var(--display); font-size:clamp(1rem, 4vw, 1.5rem); letter-spacing:0.08em; color:var(--green); transition:color 0.3s; }
+  #threatLevel { font-size:0.55rem; color:rgba(0,255,65,0.4); text-align:right; line-height:1.8; white-space: nowrap; }
+  #threatLevel span { color:var(--green); }
+
+  /* FOOTER */
+  #footer { width:100%; max-width:640px; text-align:center; font-size:0.5rem; color:rgba(0,255,65,0.18); margin-top:6px; letter-spacing:0.08em; line-height:1.8; flex-shrink: 0; }
+
+  /* browser warning banner */
+  #browserWarn {
+    display: none;
+    width: 100%; max-width: 640px;
+    background: #ffe600; color: #000;
+    font-size: 0.65rem; font-weight: 700;
+    padding: 6px 12px; margin-bottom: 4px;
+    text-align: center; letter-spacing: 0.06em;
+  }
+</style>
+</head>
+<body>
+
+<div id="browserWarn"></div>
+
+<div id="header">
+  <div class="logo">DEPT. OF <span>DANCE</span> SECURITY</div>
+  <div id="clock"><div id="clockTime">00:00:00</div><div>SYSTEM ONLINE</div></div>
+</div>
+
+<div id="ticker">
+  <span id="tickerInner">⚠ DANCE THREAT ADVISORY: ELEVATED &nbsp;·&nbsp; SCUBA CAT DEPLOYED TO SECTOR 7 &nbsp;·&nbsp; ALL LIMB MOVEMENT IS BEING MONITORED &nbsp;·&nbsp; UNAUTHORIZED STILLNESS WILL BE TOLERATED &nbsp;·&nbsp; CAT HAS RECEIVED 3 STARS ON YELP &nbsp;·&nbsp; DANCING IS MANDATORY IN SOME COUNTRIES (THIS IS NOT ONE OF THEM) &nbsp;·&nbsp; CERTIFIED BY ISO 9001 DANCE COMPLIANCE BOARD &nbsp;·&nbsp; THE CAT DOES NOT NEGOTIATE &nbsp;·&nbsp; GROOVES PER SECOND BEING LOGGED &nbsp;·&nbsp;</span>
+</div>
+
+<div id="main">
+  <div id="videoPanel">
+    <div class="c-tr"></div><div class="c-bl"></div>
+    <div id="camLabel">CAM-01 / SUBJECT MONITORING</div>
+    <div id="recDot"></div>
+    <video id="webcam" autoplay playsinline muted webkit-playsinline></video>
+    <canvas id="poseCanvas"></canvas>
+    <video id="catVideo" src="scuba_cat.mp4" loop playsinline muted webkit-playsinline preload="auto"></video>
+    <canvas id="catCanvas"></canvas>
+    <div id="startOverlay">
+      <div class="ov-big">DEPLOY<br>SCUBA CAT</div>
+      <div class="ov-sub">System requires biometric dance clearance. Camera access is mandatory for national security purposes.</div>
+      <button id="startBtn" type="button">[ INITIALIZE ]</button>
+      <div id="loadMsg">LOADING POSE INTELLIGENCE…</div>
+    </div>
+  </div>
+
+  <div id="sidePanel">
+    <div class="widget">
+      <div class="widget-title">▸ dance score</div>
+      <div id="scoreNum">0</div>
+      <div id="scoreUnit">GROOVES / SEC</div>
+      <div id="barWrap"></div>
+    </div>
+    <div class="widget">
+      <div class="widget-title">▸ biometrics</div>
+      <div class="readout"><span class="rk">JOINTS</span><span class="rv" id="rJoints">–</span></div>
+      <div class="readout"><span class="rk">ARMS</span><span class="rv" id="rArms">IDLE</span></div>
+      <div class="readout"><span class="rk">LEGS</span><span class="rv" id="rLegs">IDLE</span></div>
+      <div class="readout"><span class="rk">TORSO</span><span class="rv" id="rTorso">STILL</span></div>
+      <div class="readout"><span class="rk">CAT</span><span class="rv" id="rCat">STANDBY</span></div>
+    </div>
+  </div>
+</div>
+
+<div id="bottomBar">
+  <div id="verdict">AWAITING SUBJECT</div>
+  <div id="threatLevel">THREAT: <span id="threatVal">LOW</span><br>FRAMES: <span id="frameCount">0</span></div>
+</div>
+
+<div id="footer">
+  ADVANCED DANCE DETECTION SYSTEM v2.4.1 — FOR OFFICIAL USE ONLY — ALL GROOVES ARE PROPERTY OF THE FEDERAL DANCE BUREAU<br>
+  THE SCUBA CAT HAS BEEN BRIEFED. YOU HAVE NOT.
+</div>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+
+<script>
+// ── Browser compatibility check ──────────────────────────────────────────────
+(function(){
+  const warn = document.getElementById('browserWarn');
+  const ua = navigator.userAgent;
+  const isFirefox = ua.includes('Firefox');
+  const isSafari = /^((?!chrome|android).)*safari/i.test(ua);
+  const isIOS = /iPad|iPhone|iPod/.test(ua);
+
+  if (isIOS && isSafari) {
+    warn.style.display = 'block';
+    warn.textContent = '⚠ iOS SAFARI DETECTED — USE CHROME ON ANDROID OR DESKTOP FOR BEST RESULTS';
+  } else if (isFirefox) {
+    warn.style.display = 'block';
+    warn.textContent = '⚠ FIREFOX DETECTED — CHROME OR EDGE RECOMMENDED FOR POSE DETECTION';
+  }
+})();
+
+// ── DOM refs ─────────────────────────────────────────────────────────────────
+const webcam     = document.getElementById('webcam');
+const poseCanvas = document.getElementById('poseCanvas');
+const poseCtx    = poseCanvas.getContext('2d');
+const catVideo   = document.getElementById('catVideo');
+const catCanvas  = document.getElementById('catCanvas');
+const catCtx     = catCanvas.getContext('2d', { willReadFrequently: true });
+const startBtn   = document.getElementById('startBtn');
+const loadMsg    = document.getElementById('loadMsg');
+const startOver  = document.getElementById('startOverlay');
+const scoreNum   = document.getElementById('scoreNum');
+const recDot     = document.getElementById('recDot');
+const verdict    = document.getElementById('verdict');
+const threatVal  = document.getElementById('threatVal');
+const frameCount = document.getElementById('frameCount');
+const rJoints    = document.getElementById('rJoints');
+const rArms      = document.getElementById('rArms');
+const rLegs      = document.getElementById('rLegs');
+const rTorso     = document.getElementById('rTorso');
+const rCat       = document.getElementById('rCat');
+
+// ── Bar segments ─────────────────────────────────────────────────────────────
+const barWrap = document.getElementById('barWrap');
+const SEGS = 12, segs = [];
+for (let i = 0; i < SEGS; i++) {
+  const d = document.createElement('div');
+  d.className = 'seg';
+  barWrap.appendChild(d);
+  segs.push(d);
+}
+
+// ── Clock ────────────────────────────────────────────────────────────────────
+setInterval(() => {
+  const n = new Date();
+  document.getElementById('clockTime').textContent =
+    [n.getHours(), n.getMinutes(), n.getSeconds()].map(x => String(x).padStart(2,'0')).join(':');
+}, 1000);
+
+// ── Pose model ───────────────────────────────────────────────────────────────
+const pose = new Pose({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${f}` });
+pose.setOptions({
+  modelComplexity: 1,
+  smoothLandmarks: true,
+  minDetectionConfidence: 0.55,
+  minTrackingConfidence: 0.55
+});
+
+// Only body joints — no face/head (0-10)
+const TRACKED  = [13, 14, 15, 16, 23, 24, 25, 26];
+const WEIGHTED = { 15:2.5, 16:2.5, 13:1.8, 14:1.8, 25:1.5, 26:1.5, 23:0.8, 24:0.8 };
+let prevLM = null, danceScore = 0, isDancing = false, frames = 0;
+const THRESH_ON = 0.62, THRESH_OFF = 0.38;
+const verdicts = ['DANCE DETECTED','GROOVE CONFIRMED','THREAT LEVEL: FUNKY','CAT ENGAGED','MOVEMENT AUTHORIZED','SICK MOVES LOGGED','RHYTHM ACQUIRED','100% THAT DANCER'];
+let lastV = -1;
+
+function scoreLM(lm) {
+  if (!prevLM) { prevLM = lm; return 0; }
+  let t = 0;
+  for (const i of TRACKED) {
+    if (!lm[i] || !prevLM[i]) continue;
+    const dx = lm[i].x - prevLM[i].x, dy = lm[i].y - prevLM[i].y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < 0.008) continue; // dead zone
+    t += dist * (WEIGHTED[i] || 1);
+  }
+  prevLM = lm;
+  return Math.min(1, t / 0.55);
+}
+
+function jointScore(lm, prev, indices) {
+  if (!prev) return 0;
+  let s = 0;
+  for (const i of indices) {
+    if (!lm[i] || !prev[i]) continue;
+    const dx = lm[i].x - prev[i].x, dy = lm[i].y - prev[i].y;
+    s += Math.sqrt(dx*dx + dy*dy);
+  }
+  return Math.min(1, s / 0.15);
+}
+
+// ── Green screen removal ─────────────────────────────────────────────────────
+const tempC = document.createElement('canvas');
+const tempX = tempC.getContext('2d', { willReadFrequently: true });
+
+function removeGreen() {
+  const w = catVideo.videoWidth || 480, h = catVideo.videoHeight || 360;
+  tempC.width = w; tempC.height = h;
+  catCanvas.width = w; catCanvas.height = h;
+  tempX.drawImage(catVideo, 0, 0, w, h);
+  const fr = tempX.getImageData(0, 0, w, h), d = fr.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i+1], b = d[i+2];
+    if (g > 80 && g > r * 1.35 && g > b * 1.2) d[i+3] = 0;
+  }
+  catCtx.putImageData(fr, 0, 0);
+}
+
+// ── Pose results ─────────────────────────────────────────────────────────────
+pose.onResults(results => {
+  frames++;
+  frameCount.textContent = frames.toLocaleString();
+  poseCanvas.width  = webcam.videoWidth  || 640;
+  poseCanvas.height = webcam.videoHeight || 480;
+  poseCtx.clearRect(0, 0, poseCanvas.width, poseCanvas.height);
+
+  if (results.poseLandmarks) {
+    const lm = results.poseLandmarks;
+    const snapshotPrev = prevLM ? [...prevLM] : null;
+    const raw = scoreLM(lm);
+    danceScore += (raw - danceScore) * 0.22;
+
+    drawConnectors(poseCtx, lm, POSE_CONNECTIONS, { color: 'rgba(0,255,65,0.5)', lineWidth: 1.5 });
+    drawLandmarks(poseCtx, lm, { color: '#ffe600', lineWidth: 1, radius: 2.5 });
+
+    const pct = danceScore;
+    const activeBars = Math.round(pct * SEGS);
+    segs.forEach((s, i) => {
+      if (i < activeBars) {
+        const r = i / SEGS;
+        s.style.background = r > 0.75 ? '#ff2d2d' : r > 0.45 ? '#ffe600' : '#00ff41';
+        s.style.height = (30 + (i / SEGS) * 14) + 'px';
+      } else {
+        s.style.background = '#1e2128';
+        s.style.height = '6px';
+      }
+    });
+    scoreNum.textContent = Math.round(pct * 100);
+    scoreNum.style.color = pct > 0.7 ? '#ff2d2d' : pct > 0.4 ? '#ffe600' : '#00ff41';
+
+    const aS = jointScore(lm, snapshotPrev, [13,14,15,16]);
+    const lS = jointScore(lm, snapshotPrev, [25,26,27,28]);
+    const tS = jointScore(lm, snapshotPrev, [11,12,23,24]);
+    rJoints.textContent = '33 / 33';
+    rArms.textContent = aS > 0.3 ? 'FLAILING' : aS > 0.1 ? 'ACTIVE' : 'IDLE';
+    rArms.className = 'rv' + (aS > 0.3 ? ' alert' : '');
+    rLegs.textContent = lS > 0.3 ? 'STOMPING' : lS > 0.1 ? 'STEPPING' : 'IDLE';
+    rLegs.className = 'rv' + (lS > 0.3 ? ' hot' : '');
+    rTorso.textContent = tS > 0.2 ? 'SHAKING' : tS > 0.08 ? 'SWAYING' : 'STILL';
+
+    const thr = pct > 0.6 ? 'CRITICAL' : pct > 0.35 ? 'ELEVATED' : pct > 0.15 ? 'MODERATE' : 'LOW';
+    threatVal.textContent = thr;
+    threatVal.style.color = pct > 0.6 ? '#ff2d2d' : pct > 0.35 ? '#ffe600' : '#00ff41';
+
+    if (!isDancing && danceScore > THRESH_ON) {
+      isDancing = true;
+      catCanvas.style.opacity = 1;
+      // play() returns a promise — catch it for browsers that block autoplay
+      const p = catVideo.play();
+      if (p !== undefined) p.catch(() => {});
+      rCat.textContent = 'DEPLOYED'; rCat.className = 'rv alert';
+      let v; do { v = Math.floor(Math.random() * verdicts.length); } while (v === lastV);
+      lastV = v;
+      verdict.textContent = verdicts[v]; verdict.style.color = '#ffe600';
+    } else if (isDancing && danceScore < THRESH_OFF) {
+      isDancing = false;
+      catCanvas.style.opacity = 0;
+      catVideo.pause();
+      rCat.textContent = 'STANDBY'; rCat.className = 'rv';
+      verdict.textContent = 'SUBJECT AT REST'; verdict.style.color = '#00ff41';
+    }
+    if (isDancing && !catVideo.paused) removeGreen();
+
+  } else {
+    rJoints.textContent = '0 / 33';
+    ['rArms','rLegs','rTorso'].forEach(id => {
+      document.getElementById(id).textContent = 'N/A';
+      document.getElementById(id).className = 'rv';
+    });
+    verdict.textContent = 'NO SUBJECT DETECTED'; verdict.style.color = '#00ff41';
+    scoreNum.textContent = '0';
+    segs.forEach(s => { s.style.background = '#1e2128'; s.style.height = '6px'; });
+  }
+});
+
+// ── Start flow ───────────────────────────────────────────────────────────────
+startBtn.addEventListener('click', async () => {
+  startBtn.style.display = 'none';
+  loadMsg.style.display  = 'block';
+  loadMsg.textContent = 'REQUESTING BIOMETRIC ACCESS…';
+
+  // Try to preload cat video on user gesture (required by iOS/Safari)
+  try { catVideo.load(); } catch(e) {}
+
+  try {
+    // Mobile-friendly constraints — rear camera fallback if front fails
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+    } catch(e) {
+      // Some browsers need simpler constraints
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
+
+    webcam.srcObject = stream;
+
+    // iOS Safari requires explicit play() call after srcObject set
+    await new Promise((res, rej) => {
+      webcam.onloadedmetadata = () => webcam.play().then(res).catch(rej);
+      setTimeout(rej, 8000); // timeout fallback
+    });
+
+    recDot.style.display = 'block';
+    loadMsg.textContent = 'LOADING POSE INTELLIGENCE MODULE…';
+
+    // Use requestAnimationFrame loop instead of MediaPipe Camera util
+    // — more compatible across browsers and mobile
+    let running = true;
+    async function loop() {
+      if (!running) return;
+      if (webcam.readyState >= 2) {
+        poseCanvas.width  = webcam.videoWidth;
+        poseCanvas.height = webcam.videoHeight;
+        try { await pose.send({ image: webcam }); } catch(e) {}
+      }
+      requestAnimationFrame(loop);
+    }
+
+    // Try Camera util first (better perf on desktop), fall back to rAF loop
+    try {
+      const cam = new Camera(webcam, {
+        onFrame: async () => { await pose.send({ image: webcam }); },
+        width: 640, height: 480
+      });
+      await cam.start();
+    } catch (camErr) {
+      // Camera util failed — use rAF loop fallback
+      loop();
+    }
+
+    startOver.style.display = 'none';
+    verdict.textContent = 'SUBJECT ACQUIRED';
+
+  } catch(e) {
+    loadMsg.textContent = 'ACCESS DENIED: ' + (e.message || e);
+    loadMsg.style.color = '#ff2d2d';
+    startBtn.style.display = 'block';
+    startBtn.textContent = '[ RETRY ]';
+  }
+});
+</script>
+</body>
+</html>
